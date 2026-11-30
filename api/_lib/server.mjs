@@ -258,3 +258,42 @@ export async function withAuthenticatedStaff(request, response, action) {
 export function validUuid(value) {
   return typeof value === "string" && UUID_PATTERN.test(value);
 }
+
+export function getClientInfo(request) {
+  if (!request) return { ip: null, userAgent: null };
+  let ip = null;
+  const forwarded = request.headers?.["x-forwarded-for"];
+  if (typeof forwarded === "string") {
+    ip = forwarded.split(",")[0].trim();
+  } else if (typeof request.headers?.["x-real-ip"] === "string") {
+    ip = request.headers["x-real-ip"].trim();
+  } else if (request.socket?.remoteAddress) {
+    ip = request.socket.remoteAddress;
+  }
+  const userAgent = request.headers?.["user-agent"] || null;
+  return { ip, userAgent };
+}
+
+export async function logActivity(client, {
+  action,
+  actorId = null,
+  actorLabel = null,
+  targetId = null,
+  details = {},
+  request = null,
+}) {
+  try {
+    const { ip, userAgent } = getClientInfo(request);
+    await client.from("itpc_register_logs").insert({
+      action,
+      actor_id: actorId,
+      actor_label: actorLabel,
+      target_id: targetId,
+      details,
+      ip_address: ip,
+      user_agent: userAgent,
+    });
+  } catch (error) {
+    console.error("Failed to log activity into itpc_register_logs:", error);
+  }
+}

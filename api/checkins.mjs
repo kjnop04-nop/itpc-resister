@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   MAX_PHOTO_BYTES,
+  logActivity,
   readJson,
   sendJson,
   validUuid,
@@ -136,6 +137,19 @@ export default async function handler(request, response) {
         sendJson(response, 409, { error: "รายการนี้ถูกยกเลิกไปแล้วหรือไม่พบรายการ" });
         return;
       }
+
+      await logActivity(client, {
+        action: "CANCEL_CHECKIN",
+        actorId: staff.id,
+        actorLabel: staff.display_name || staff.email || staff.id,
+        targetId: body.checkin_id,
+        details: {
+          checkin_id: body.checkin_id,
+          reason: body.reason.trim(),
+        },
+        request,
+      });
+
       sendJson(response, 200, { success: true });
       return;
     }
@@ -162,7 +176,7 @@ export default async function handler(request, response) {
 
     const { data: registration, error: registrationError } = await client
       .from("itpc_register_registrations")
-      .select("application_year")
+      .select("application_year, application_code, title, first_name, last_name, group_number, slot_text")
       .eq("id", registrationId)
       .maybeSingle();
     if (registrationError) throw registrationError;
@@ -227,6 +241,24 @@ export default async function handler(request, response) {
       .is("voided_at", null)
       .single();
     if (lookupError) throw lookupError;
+
+    await logActivity(client, {
+      action: "CHECKIN",
+      actorId: staff.id,
+      actorLabel: staff.display_name || staff.email || staff.id,
+      targetId: data.id,
+      details: {
+        checkin_id: data.id,
+        registration_id: registrationId,
+        application_code: registration.application_code,
+        student_name: `${registration.title || ""}${registration.first_name} ${registration.last_name}`,
+        group_number: registration.group_number,
+        slot_text: registration.slot_text,
+        note: note || null,
+      },
+      request,
+    });
+
     sendJson(response, 201, { checkin: data });
   });
 }

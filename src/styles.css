@@ -344,6 +344,7 @@ button {
   padding: 12px 15px;
   border-bottom: 1px solid var(--line);
   background: var(--accent-soft);
+  justify-items: center;
 }
 
 .overview-round-heading h3,

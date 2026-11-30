@@ -2,6 +2,7 @@ import {
   createSessionToken,
   getAnonClient,
   getSessionSecret,
+  logActivity,
   readJson,
   sendJson,
   sessionCookie,
@@ -19,7 +20,7 @@ function loginFailureMessage(error) {
     code === "42703" ||
     code === "42883"
   ) {
-    return "ฐานข้อมูลบัญชียังตั้งค่าไม่ครบ กรุณารัน migrations ตามลำดับใน README.md";
+    return "ไม่พบข้อมูล";
   }
   if (code === "42501") {
     return "Supabase ปฏิเสธสิทธิ์ (42501) กรุณาตรวจสอบสิทธิ์เรียกฟังก์ชัน verify_staff_login";
@@ -88,6 +89,18 @@ export default async function handler(request, response) {
 
     const secret = getSessionSecret();
     const token = createSessionToken(staff.id, secret);
+
+    await logActivity(client, {
+      action: "LOGIN",
+      actorId: staff.id,
+      actorLabel: staff.display_name || staff.email || staff.id,
+      details: {
+        login_id: loginId,
+        role: staff.role,
+      },
+      request,
+    });
+
     sendJson(
       response,
       200,
