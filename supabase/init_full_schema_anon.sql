@@ -20,6 +20,17 @@ end;
 $$;
 drop function if exists public.set_checkin_staff();
 
+-- ลบ trigger เก่าที่อ้างชื่อตารางเดิม (registrations / academic_year_settings)
+do $$
+begin
+  if to_regclass('public.itpc_register_checkins') is not null then
+    drop trigger if exists require_active_academic_year_checkin on public.itpc_register_checkins;
+    drop trigger if exists set_checkin_staff on public.itpc_register_checkins;
+  end if;
+end;
+$$;
+drop function if exists public.require_active_academic_year_checkin();
+
 -- 3. TABLES DEFINITION
 
 -- 3.1 บัญชีผู้ใช้งานระบบ (Staff Accounts)
@@ -647,6 +658,36 @@ end;
 $$;
 
 grant execute on function public.admin_delete_staff_account(uuid, uuid) to anon;
+
+-- 4.10 Trigger ตรวจสอบว่าลงทะเบียนได้เฉพาะปีการศึกษาที่เปิดใช้งานเท่านั้น
+create or replace function public.require_active_academic_year_checkin()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not exists (
+    select 1
+    from public.itpc_register_registrations as r
+    join public.itpc_register_academic_year_settings as y
+      on y.application_year = r.application_year
+     and y.is_active
+    where r.id = new.registration_id
+  ) then
+    raise exception using errcode = '22023', message = 'Check-ins can only be created for the active academic year';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists require_active_academic_year_checkin on public.itpc_register_checkins;
+create trigger require_active_academic_year_checkin
+  before insert on public.itpc_register_checkins
+  for each row
+  execute function public.require_active_academic_year_checkin();
+
+grant execute on function public.require_active_academic_year_checkin() to anon;
 
 -- 5. PERMISSIONS & RLS POLICIES FOR ANON KEY
 

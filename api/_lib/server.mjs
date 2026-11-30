@@ -213,27 +213,27 @@ function apiFailureMessage(error) {
     : undefined;
   const message = error instanceof Error ? error.message : "";
 
-  if (code === "PGRST202") {
-    return "ฐานข้อมูลยังไม่มีฟังก์ชัน API ที่ต้องใช้ กรุณารัน migrations ล่าสุดตาม README.md";
-  }
-  if (code === "PGRST205" || code === "42P01") {
-    return "ไม่พบตารางข้อมูลใน Supabase กรุณาตรวจ migrations และการนำเข้ารายชื่อผู้สมัคร";
-  }
-  if (code === "PGRST204" || code === "42703") {
-    return "โครงสร้างตาราง Supabase ยังไม่ตรงกับแอป กรุณารัน migrations ล่าสุด";
-  }
-  if (code === "42501") {
-    return "Supabase ปฏิเสธสิทธิ์เข้าถึง กรุณาตรวจสอบ JWT และ RLS migrations ใน Supabase";
-  }
-  if (message.includes("SUPABASE_JWT_SECRET")) {
-    return "กรุณาตั้งค่า SUPABASE_JWT_SECRET ให้ตรงกับ JWT Secret แบบ HS256 ของ Supabase แล้วเริ่ม server ใหม่";
-  }
-  if (code === "P0001" && message === "Active staff access required") {
-    return "Supabase ไม่ยืนยันบัญชีเจ้าหน้าที่ กรุณาตรวจสอบ SUPABASE_JWT_SECRET แบบ HS256 และสถานะบัญชีว่า active";
-  }
-  if (process.env.NODE_ENV !== "production" && error instanceof Error) {
-    return `เกิดข้อผิดพลาดในการเชื่อมต่อระบบ: ${error.message}`;
-  }
+  // if (code === "PGRST202") {
+  //   return "ฐานข้อมูลยังไม่มีฟังก์ชัน API ที่ต้องใช้ กรุณารัน migrations ล่าสุดตาม README.md";
+  // }
+  // if (code === "PGRST205" || code === "42P01") {
+  //   return "ไม่พบตารางข้อมูลใน Supabase กรุณาตรวจ migrations และการนำเข้ารายชื่อผู้สมัคร";
+  // }
+  // if (code === "PGRST204" || code === "42703") {
+  //   return "โครงสร้างตาราง Supabase ยังไม่ตรงกับแอป กรุณารัน migrations ล่าสุด";
+  // }
+  // if (code === "42501") {
+  //   return "Supabase ปฏิเสธสิทธิ์เข้าถึง กรุณาตรวจสอบ JWT และ RLS migrations ใน Supabase";
+  // }
+  // if (message.includes("SUPABASE_JWT_SECRET")) {
+  //   return "กรุณาตั้งค่า SUPABASE_JWT_SECRET ให้ตรงกับ JWT Secret แบบ HS256 ของ Supabase แล้วเริ่ม server ใหม่";
+  // }
+  // if (code === "P0001" && message === "Active staff access required") {
+  //   return "Supabase ไม่ยืนยันบัญชีเจ้าหน้าที่ กรุณาตรวจสอบ SUPABASE_JWT_SECRET แบบ HS256 และสถานะบัญชีว่า active";
+  // }
+  // if (process.env.NODE_ENV !== "production" && error instanceof Error) {
+  //   return `เกิดข้อผิดพลาดในการเชื่อมต่อระบบ: ${error.message}`;
+  // }
   return "เกิดข้อผิดพลาดในการเชื่อมต่อระบบ";
 }
 
