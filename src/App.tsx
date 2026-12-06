@@ -107,7 +107,7 @@ function SystemTitle({ applicationYear }: { applicationYear: string }) {
   );
 }
 
-type IconName = "school" | "search" | "check" | "chevron-right" | "camera" | "alert" | "arrow-left" | "arrow-right";
+type IconName = "school" | "search" | "check" | "chevron-right" | "camera" | "alert" | "arrow-left" | "arrow-right" | "download";
 
 function Icon({ name, className }: { name: IconName; className?: string }) {
   return (
@@ -161,6 +161,13 @@ function Icon({ name, className }: { name: IconName; className?: string }) {
         <>
           <path d="M5 12h14" />
           <path d="m12 5 7 7-7 7" />
+        </>
+      )}
+      {name === "download" && (
+        <>
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" x2="12" y1="15" y2="3" />
         </>
       )}
     </svg>
@@ -249,6 +256,7 @@ export default function App() {
   const [checkinRows, setCheckinRows] = useState<CheckinRow[]>([]);
   const [checkinsTotal, setCheckinsTotal] = useState<number | null>(null);
   const [checkinsLoading, setCheckinsLoading] = useState(false);
+  const [checkinsExporting, setCheckinsExporting] = useState(false);
   const [checkinsHasMore, setCheckinsHasMore] = useState(false);
   const [checkinsRefresh, setCheckinsRefresh] = useState(0);
   const [checkinBusyId, setCheckinBusyId] = useState<string | null>(null);
@@ -744,41 +752,60 @@ export default function App() {
     ));
   }
 
-  async function exportStudents() {
-    setStudentDataBusy("export");
+  async function downloadExportFile(path: string, filename: string, successNotice: string) {
     setError("");
     setNotice("");
-    try {
-      const response = await fetch(
-        apiUrl(`/api/registrations/export?application_year=${selectedAcademicYear}`),
-        {
-          credentials: "include",
-        },
-      );
-      if (!response.ok) {
-        let message = `ส่งออกข้อมูลไม่สำเร็จ (HTTP ${response.status})`;
-        try {
-          const result = await response.json() as { error?: string };
-          if (result.error) message = result.error;
-        } catch {
-          // Keep the HTTP error when the response is not JSON.
-        }
-        throw new Error(message);
+    const response = await fetch(apiUrl(path), { credentials: "include" });
+    if (!response.ok) {
+      let message = `ส่งออกข้อมูลไม่สำเร็จ (HTTP ${response.status})`;
+      try {
+        const result = await response.json() as { error?: string };
+        if (result.error) message = result.error;
+      } catch {
+        // Keep the HTTP error when the response is not JSON.
       }
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `students-${selectedAcademicYear}.csv`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setNotice("ส่งออกข้อมูลนักเรียนเป็นไฟล์ CSV แล้ว");
+      throw new Error(message);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setNotice(successNotice);
+  }
+
+  async function exportStudents() {
+    setStudentDataBusy("export");
+    try {
+      await downloadExportFile(
+        `/api/registrations/export?application_year=${selectedAcademicYear}`,
+        `students-${selectedAcademicYear}.csv`,
+        "ส่งออกข้อมูลนักเรียนเป็นไฟล์ CSV แล้ว",
+      );
     } catch (exportError) {
       setError(`ส่งออกข้อมูลนักเรียนไม่สำเร็จ: ${exportError instanceof Error ? exportError.message : "เกิดข้อผิดพลาด"}`);
     } finally {
       setStudentDataBusy(null);
+    }
+  }
+
+  async function exportCheckinsExcel() {
+    if (!selectedAcademicYear) return;
+    setCheckinsExporting(true);
+    try {
+      await downloadExportFile(
+        `/api/checkins/export?application_year=${selectedAcademicYear}`,
+        `checkins-${selectedAcademicYear}.xlsx`,
+        "ส่งออกข้อมูลลงทะเบียนพร้อมรูปถ่ายเป็นไฟล์ Excel แล้ว",
+      );
+    } catch (exportError) {
+      setError(`ส่งออกไฟล์ Excel ไม่สำเร็จ: ${exportError instanceof Error ? exportError.message : "เกิดข้อผิดพลาด"}`);
+    } finally {
+      setCheckinsExporting(false);
     }
   }
 
@@ -1632,14 +1659,27 @@ export default function App() {
                     <h2>ภาพรวมการลงทะเบียน</h2>
                     <p className="muted">สรุปผู้สมัครทั้งหมดและความคืบหน้าของแต่ละรอบ</p>
                   </div>
-                  <button
-                    className="button button-quiet"
-                    type="button"
-                    onClick={() => setCheckinsRefresh((current) => current + 1)}
-                    disabled={dashboardLoading}
-                  >
-                    {dashboardLoading ? "กำลังโหลด…" : "รีเฟรช"}
-                  </button>
+                  <div className="overview-heading-actions">
+                    {(session.role === "admin" || isSuperadmin) && (
+                      <button
+                        className="button button-primary export-excel-button"
+                        type="button"
+                        onClick={() => void exportCheckinsExcel()}
+                        disabled={checkinsExporting || !selectedAcademicYear}
+                      >
+                        <Icon name="download" />
+                        {checkinsExporting ? "กำลังส่งออก…" : "Export Excel"}
+                      </button>
+                    )}
+                    <button
+                      className="button button-quiet"
+                      type="button"
+                      onClick={() => setCheckinsRefresh((current) => current + 1)}
+                      disabled={dashboardLoading}
+                    >
+                      {dashboardLoading ? "กำลังโหลด…" : "รีเฟรช"}
+                    </button>
+                  </div>
                 </header>
 
                 {dashboardLoading ? (
@@ -1948,13 +1988,26 @@ export default function App() {
                       <p className="muted">ค้นหารายการ ดูรูป และยกเลิกได้หากบันทึกผิด</p>
                     </div>
                   </div>
-                  <span className="checked-in-count">
-                    {checkinSearch
-                      ? `${checkinRows.length}${checkinsHasMore ? "+" : ""} รายการที่พบ`
-                      : checkinsTotal !== null
-                        ? `${checkinsTotal} รายการทั้งหมด`
-                        : `${checkinRows.length}${checkinsHasMore ? "+" : ""} รายการ`}
-                  </span>
+                  <div className="checked-in-heading-actions">
+                    {(session.role === "admin" || isSuperadmin) && (
+                      <button
+                        className="button button-primary export-excel-button"
+                        type="button"
+                        onClick={() => void exportCheckinsExcel()}
+                        disabled={checkinsExporting || !selectedAcademicYear}
+                      >
+                        <Icon name="download" />
+                        {checkinsExporting ? "กำลังส่งออก…" : "Export Excel"}
+                      </button>
+                    )}
+                    <span className="checked-in-count">
+                      {checkinSearch
+                        ? `${checkinRows.length}${checkinsHasMore ? "+" : ""} รายการที่พบ`
+                        : checkinsTotal !== null
+                          ? `${checkinsTotal} รายการทั้งหมด`
+                          : `${checkinRows.length}${checkinsHasMore ? "+" : ""} รายการ`}
+                    </span>
+                  </div>
                 </div>
                 <div className="search-control checked-in-search">
                   <span className="search-icon"><Icon name="search" /></span>

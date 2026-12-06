@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import register from "./api/auth/register.mjs";
 import members from "./api/admin/members.mjs";
 import checkins from "./api/checkins.mjs";
+import exportCheckins from "./api/checkins/export.mjs";
 import login from "./api/auth/login.mjs";
 import logout from "./api/auth/logout.mjs";
 import session from "./api/auth/session.mjs";
@@ -26,6 +27,7 @@ const apiRoutes = new Map([
   ["/api/dashboard", dashboard],
   ["/api/academic-years", academicYears],
   ["/api/checkins", checkins],
+  ["/api/checkins/export", exportCheckins],
 ]);
 
 function localApiPlugin(): Plugin {
