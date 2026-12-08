@@ -52,12 +52,37 @@ export default async function handler(request, response) {
         }
         const { data, error } = await client
           .from("itpc_register_checkins")
-          .select("id, checked_in_at, staff_label, note")
+          .select("id, checked_in_at, staff_label, note, photo_path")
           .eq("registration_id", registrationId)
           .is("voided_at", null)
           .maybeSingle();
         if (error) throw error;
-        sendJson(response, 200, { checkin: data });
+        if (!data) {
+          sendJson(response, 200, { checkin: null });
+          return;
+        }
+
+        let photoUrl = null;
+        if (data.photo_path) {
+          try {
+            const { data: signed, error: photoError } = await client.storage
+              .from(PHOTO_BUCKET)
+              .createSignedUrl(data.photo_path, 300);
+            if (!photoError && signed?.signedUrl) {
+              photoUrl = signed.signedUrl;
+            }
+          } catch (photoError) {
+            console.error("Failed to sign check-in photo URL:", photoError);
+          }
+        }
+
+        const { photo_path: _photoPath, ...checkinData } = data;
+        sendJson(response, 200, {
+          checkin: {
+            ...checkinData,
+            photo_url: photoUrl,
+          },
+        });
         return;
       }
 

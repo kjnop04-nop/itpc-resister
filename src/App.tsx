@@ -43,6 +43,7 @@ type ExistingCheckin = {
   checked_in_at: string;
   staff_label: string;
   note: string | null;
+  photo_url?: string | null;
 };
 
 type CheckinRow = {
@@ -63,7 +64,7 @@ type CheckinRow = {
 
 type CheckinPhoto = {
   url: string;
-  row: CheckinRow;
+  row: Pick<CheckinRow, "application_code" | "title" | "first_name" | "last_name">;
 };
 
 type GroupCheckinSummary = {
@@ -855,13 +856,13 @@ export default function App() {
   }
 
 
-  async function loadMoreApplicants() {
+  async function loadMoreApplicants(): Promise<Registration[]> {
     const groupNumber = selectedGroup;
     if (
       applicantsLoadingMore ||
       !applicantsHasMore ||
       groupNumber === null
-    ) return;
+    ) return [];
 
     setApplicantsLoadingMore(true);
     setError("");
@@ -872,12 +873,14 @@ export default function App() {
       }>(
         `/api/registrations?group_number=${groupNumber}&offset=${browseApplicants.length}&application_year=${selectedAcademicYear}`,
       );
-      if (selectedGroupRef.current !== groupNumber) return;
+      if (selectedGroupRef.current !== groupNumber) return [];
       setBrowseApplicants((current) => [...current, ...registrations]);
       setApplicantsHasMore(hasMore);
+      return registrations;
     } catch (listError) {
-      if (selectedGroupRef.current !== groupNumber) return;
+      if (selectedGroupRef.current !== groupNumber) return [];
       setError(`โหลดรายชื่อผู้สมัครเพิ่มเติมไม่สำเร็จ: ${listError instanceof Error ? listError.message : "เกิดข้อผิดพลาด"}`);
+      return [];
     } finally {
       if (selectedGroupRef.current === groupNumber) {
         setApplicantsLoadingMore(false);
@@ -1178,6 +1181,42 @@ export default function App() {
   const selectedGroupSchedule = selectedGroup === null
     ? null
     : getGroupSchedule(selectedGroup, selectedYearSchedule);
+  const applicantList = applicantReturnPage === "group" ? browseApplicants : candidates;
+  const currentApplicantIndex = selected
+    ? applicantList.findIndex((item) => item.id === selected.id)
+    : -1;
+  const prevApplicant = currentApplicantIndex > 0 ? applicantList[currentApplicantIndex - 1] : null;
+  const nextApplicant =
+    currentApplicantIndex >= 0 && currentApplicantIndex < applicantList.length - 1
+      ? applicantList[currentApplicantIndex + 1]
+      : null;
+  const canGoNextApplicant =
+    nextApplicant !== null ||
+    (applicantReturnPage === "group" && applicantsHasMore && currentApplicantIndex === applicantList.length - 1);
+
+  async function goToAdjacentApplicant(direction: -1 | 1, scrollTop = false) {
+    if (direction === -1) {
+      if (!prevApplicant) return;
+      if (scrollTop) window.scrollTo({ top: 0, behavior: "smooth" });
+      await chooseRegistration(prevApplicant, applicantReturnPage);
+      return;
+    }
+
+    if (nextApplicant) {
+      if (scrollTop) window.scrollTo({ top: 0, behavior: "smooth" });
+      await chooseRegistration(nextApplicant, applicantReturnPage);
+      return;
+    }
+
+    if (applicantReturnPage === "group" && applicantsHasMore) {
+      const more = await loadMoreApplicants();
+      if (more.length > 0) {
+        if (scrollTop) window.scrollTo({ top: 0, behavior: "smooth" });
+        await chooseRegistration(more[0], "group");
+      }
+    }
+  }
+
   const parentDashboardPage = dashboardPage === "group"
     ? groupReturnPage
     : dashboardPage === "applicant"
@@ -2126,65 +2165,97 @@ export default function App() {
             {dashboardPage === "applicant" && selected && (
               <>
                 <section className="card registration-card">
-                  <div className="applicant-detail-top">
-                    <button
-                      className="back-button group-back-button"
-                      type="button"
-                      onClick={() => {
-                        setSelected(null);
-                        setCheckin(null);
-                        setPhoto(null);
-                        setCheckinNote("");
-                        setCameraOpen(false);
-                        navigateDashboard(applicantReturnPage);
-                      }}
-                    >
-                      <Icon name="arrow-left" className="back-icon" />
-                      <span>{applicantReturnPage === "group" ? "กลับไปหน้ารายชื่อกลุ่ม" : "กลับไปหน้าค้นหา"}</span>
-                    </button>
-                    <div className="registration-details">
-                      <div className="registration-code">{selected.application_code}</div>
-                      <div className="registration-name">
-                        {selected.title}{selected.first_name}
-                        {selected.nickname} {selected.last_name} ({selected.nickname})
+                  <button
+                    className="back-button group-back-button"
+                    type="button"
+                    onClick={() => {
+                      setSelected(null);
+                      setCheckin(null);
+                      setPhoto(null);
+                      setCheckinNote("");
+                      setCameraOpen(false);
+                      navigateDashboard(applicantReturnPage);
+                    }}
+                  >
+                    <Icon name="arrow-left" className="back-icon" />
+                    <span>{applicantReturnPage === "group" ? "กลับไปหน้ารายชื่อกลุ่ม" : "กลับไปหน้าค้นหา"}</span>
+                  </button>
+                  <div className={`applicant-detail-top ${checkin?.photo_url ? "applicant-detail-top-with-photo" : ""}`}>
+                    <div className="applicant-info-column">
+                      <div className="section-heading compact-heading applicant-column-heading">
+                        <div>
+                          <h2>ข้อมูลผู้สมัคร</h2>
+                          <p className="muted">ตรวจสอบข้อมูลก่อนลงทะเบียน</p>
+                        </div>
                       </div>
-                      {selected.parent_phone && (
-                        <div className="registration-session">เบอร์ผู้ปกครอง: {selected.parent_phone}</div>
-                      )}
-                      <div className="registration-session">
-                        กลุ่ม {selected.group_number}
-                        <span className="session-divider">|</span>
-                        รอบ {formatSlotText(selected.slot_text)}
+                      <div className="registration-details">
+                        <div className="registration-code">{selected.application_code}</div>
+                        <div className="registration-name">
+                          {selected.title}{selected.first_name} {selected.last_name} ({selected.nickname})
+                        </div>
+                        {selected.parent_phone && (
+                          <div className="registration-session">เบอร์ผู้ปกครอง: {selected.parent_phone}</div>
+                        )}
+                        <div className="registration-session">
+                          กลุ่ม {selected.group_number}
+                          <span className="session-divider">|</span>
+                          รอบ {formatSlotText(selected.slot_text)}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="section-heading">
-                    <div>
-                      <h2>ข้อมูลผู้สมัคร</h2>
-                      <p className="muted">ตรวจสอบข้อมูลก่อนลงทะเบียน</p>
-                    </div>
+                    {checkin?.photo_url && (
+                      <div className="applicant-photo-column">
+                        <div className="section-heading compact-heading applicant-column-heading">
+                          <div>
+                            <h2>รูปยืนยันการลงทะเบียน</h2>
+                            <p className="muted">กดที่รูปเพื่อขยาย</p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="checked-in-photo-trigger"
+                          onClick={() =>
+                            setCheckinPhoto({
+                              url: checkin.photo_url!,
+                              row: selected,
+                            })
+                          }
+                          aria-label={`ขยายรูปยืนยันการลงทะเบียน ${selected.application_code}`}
+                        >
+                          <img
+                            className="checked-in-photo-thumb"
+                            src={checkin.photo_url}
+                            alt={`รูปยืนยันการลงทะเบียน ${selected.application_code}`}
+                          />
+                          <span className="checked-in-photo-hint">คลิกเพื่อดูรูปใหญ่</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {checkinLoading ? (
                     <div className="status status-pending" role="status" aria-live="polite">กำลังตรวจสอบสถานะ…</div>
                   ) : checkin ? (
-                    <div className="status status-checked">
-                      <span className="status-icon"><Icon name="check" /></span>
-                      <div>
-                        <strong>ลงทะเบียนแล้ว</strong>
-                        <span>เวลา {formatCheckinTime(checkin.checked_in_at)}</span>
-                        <span>เจ้าหน้าที่ {checkin.staff_label}</span>
-                        {checkin.note && <span>หมายเหตุ: {checkin.note}</span>}
+                    <>
+                      <div className="status status-checked">
+                        <span className="status-icon"><Icon name="check" /></span>
+                        <div>
+                          <strong>ลงทะเบียนแล้ว</strong>
+                          <span>เวลา {formatCheckinTime(checkin.checked_in_at)}</span>
+                          <span>เจ้าหน้าที่ {checkin.staff_label}</span>
+                          {checkin.note && <span>หมายเหตุ: {checkin.note}</span>}
+                        </div>
+                        <button
+                          className="button button-danger applicant-cancel-checkin"
+                          type="button"
+                          onClick={() => void cancelCheckin(checkin.id, selected.application_code)}
+                          disabled={checkinBusyId !== null}
+                        >
+                          {checkinBusyId === checkin.id ? "กำลังยกเลิก…" : "ยกเลิกการลงทะเบียน"}
+                        </button>
                       </div>
-                      <button
-                        className="button button-danger applicant-cancel-checkin"
-                        type="button"
-                        onClick={() => void cancelCheckin(checkin.id, selected.application_code)}
-                        disabled={checkinBusyId !== null}
-                      >
-                        {checkinBusyId === checkin.id ? "กำลังยกเลิก…" : "ยกเลิกการลงทะเบียน"}
-                      </button>
-                    </div>
+
+                    </>
                   ) : (
                     <>
                       <div className="photo-section">
@@ -2234,6 +2305,34 @@ export default function App() {
                         </div>
                       </div>
                     </>
+                  )}
+                  {currentApplicantIndex >= 0 && (
+                    <div className="pagination-controls applicant-bottom-nav">
+                      <span className="pagination-info">
+                        คนที่ {currentApplicantIndex + 1} จาก {applicantList.length}
+                        {applicantReturnPage === "group" && applicantsHasMore ? "+" : ""} คน
+                      </span>
+                      <div className="pagination-buttons">
+                        <button
+                          type="button"
+                          className="button button-quiet pagination-button"
+                          onClick={() => void goToAdjacentApplicant(-1, true)}
+                          disabled={!prevApplicant || checkinLoading || busy || applicantsLoadingMore}
+                          aria-label="ผู้สมัครก่อนหน้า"
+                        >
+                          <Icon name="arrow-left" /> ก่อนหน้า
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-primary pagination-button"
+                          onClick={() => void goToAdjacentApplicant(1, true)}
+                          disabled={!canGoNextApplicant || checkinLoading || busy || applicantsLoadingMore}
+                          aria-label="ผู้สมัครถัดไป"
+                        >
+                          {applicantsLoadingMore ? "กำลังโหลด…" : "ถัดไป"} <Icon name="arrow-right" />
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </section>
               </>
